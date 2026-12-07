@@ -73,3 +73,48 @@ refuses "published bytes never change" "refusing to replace mqvpn_1.0.0_amd64.de
 eq "pooled file kept its bytes" "$(sha256sum <"$R/pool/main/mqvpn_1.0.0_amd64.deb")" "$before"
 [ ! -e "$R/pool/main/mqvpn-dev_1.0.0_amd64.deb" ] || fail "a refused run still copied a deb"
 ok "a refused run copies nothing"
+
+# --- build_index.sh (throwaway keys; never the real one)
+# new_key <homedir> <keyring-out>: certify-only primary + signing subkey, as in production
+new_key() {
+  mkdir -m 700 "$1"
+  gpg --homedir "$1" --batch --quiet --no-auto-check-trustdb --passphrase '' --quick-generate-key "test $1" ed25519 cert never
+  local fpr; fpr="$(gpg --homedir "$1" --list-keys --with-colons | awk -F: '$1=="fpr"{print $10; exit}')"
+  gpg --homedir "$1" --batch --quiet --no-auto-check-trustdb --passphrase '' --quick-add-key "$fpr" ed25519 sign 3y
+  gpg --homedir "$1" --export "$fpr" >"$2"
+}
+new_key "$T/gpg" "$T/keyring.gpg"
+new_key "$T/gpg-other" "$T/other.gpg"
+export GNUPGHOME="$T/gpg" KEYRING="$T/keyring.gpg"
+
+R="$T/idx"; N="$T/idxnew"
+for a in amd64 arm64; do make_deb "$N" mqvpn 1.0.0 "$a"; make_deb "$N" mqvpn 1.1.0 "$a"; done
+make_deb "$N" mqvpn-desktop 0.5.0 amd64 "mqvpn (>= 1.1.0)"
+"$S/add_to_pool.sh" "$N" "$R" >/dev/null
+passes "builds the index" "$S/build_index.sh" "$R"
+DS="$R/dists/stable"
+passes "InRelease is signed by the keyring's key" gpgv --keyring "$KEYRING" "$DS/InRelease"
+passes "Release.gpg is signed by the keyring's key" gpgv --keyring "$KEYRING" "$DS/Release.gpg" "$DS/Release"
+eq "amd64 stanzas" "$(grep -c '^Package:' "$DS/main/binary-amd64/Packages")" "3"
+eq "arm64 stanzas" "$(grep -c '^Package:' "$DS/main/binary-arm64/Packages")" "2"
+eq "every Filename is under pool/main" "$(grep '^Filename:' "$DS"/main/binary-*/Packages | grep -vc ': pool/main/' || true)" "0"
+sum="$(sha256sum <"$DS/main/binary-amd64/Packages.gz" | cut -d' ' -f1)"
+grep -F "$sum" "$DS/Release" >/dev/null || fail "Release does not list Packages.gz's sha256"
+ok "Release lists Packages.gz's sha256"
+passes "Release names the suite" grep -x "Suite: stable" "$DS/Release"
+passes "Release names both architectures" grep -x "Architectures: amd64 arm64" "$DS/Release"
+cmp -s "$KEYRING" "$R/mqvpn-archive-keyring.gpg" || fail "keyring was not copied to the root"
+ok "keyring is served from the root"
+
+# CI holds only the signing subkey; the primary stays offline.
+mkdir -m 700 "$T/gpg-ci"
+gpg --homedir "$T/gpg" --batch --export-secret-subkeys | gpg --homedir "$T/gpg-ci" --batch --quiet --import
+passes "signs with the subkey alone" env GNUPGHOME="$T/gpg-ci" "$S/build_index.sh" "$R"
+passes "subkey-only signature verifies" gpgv --keyring "$KEYRING" "$DS/InRelease"
+
+mkdir -p "$T/empty/pool/main"
+refuses "empty pool" "pool is empty" "$S/build_index.sh" "$T/empty"
+rm -rf "$R/dists"
+refuses "secret key is not the published one" "signing key is not in" env KEYRING="$T/other.gpg" "$S/build_index.sh" "$R"
+[ ! -e "$DS/InRelease" ] || fail "signed with a key users do not have"
+ok "nothing is signed with an unpublished key"
