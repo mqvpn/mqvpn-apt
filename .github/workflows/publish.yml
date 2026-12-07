@@ -1,0 +1,126 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 mp0rta and mqvpn contributors
+name: Publish
+
+# Run by hand after a product release. Run one at a time: GitHub keeps only
+# one waiting run per concurrency group and cancels an older waiting one.
+# A cancelled run is simply run again.
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: Product repository that made the release
+        type: choice
+        options: [mqvpn, mqvpn-desktop]
+        required: true
+      tag:
+        description: Release tag, e.g. v0.22.0 (leave empty to only rebuild the index)
+        type: string
+        default: ""
+      dry_run:
+        description: Stage and test, but do not upload
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apt-publish
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # The signing key and the R2 token live in this environment, which
+    # admits only main: a workflow edited on another branch cannot reach them.
+    environment: publish
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ vars.R2_BUCKET }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Install apt-ftparchive
+        run: sudo apt-get update && sudo apt-get install -y apt-utils
+
+      - name: Fetch the published pool
+        run: scripts/upload.sh --fetch-pool root
+
+      - name: Fetch, verify and add the release
+        if: inputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ inputs.repo }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          scripts/fetch_release.sh "$REPO" "$TAG" new
+          scripts/check_debs.sh "$REPO" "$TAG" new
+          scripts/add_to_pool.sh new root
+
+      - name: Build and sign the index
+        env:
+          APT_SIGNING_KEY: ${{ secrets.APT_SIGNING_KEY }}
+        run: |
+          export GNUPGHOME="$RUNNER_TEMP/gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          printf '%s\n' "$APT_SIGNING_KEY" | gpg --batch --import
+          scripts/build_index.sh root
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: staged-repo
+          path: root/
+          retention-days: 7
+
+  # No environment and no secrets here: this job only installs.
+  test:
+    needs: stage
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04,     image: "debian:12" }
+          - { runner: ubuntu-22.04,     image: "ubuntu:22.04" }
+          # mqvpn's arm64 deb is built on Ubuntu 24.04, so these are the
+          # oldest arm64 systems it installs on.
+          - { runner: ubuntu-24.04-arm, image: "debian:13" }
+          - { runner: ubuntu-24.04-arm, image: "ubuntu:24.04" }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: staged-repo
+          path: root
+      - name: Install every package from the staged repository
+        env:
+          IMAGE: ${{ matrix.image }}
+        run: |
+          chmod -R a+rX root
+          docker run --rm -v "$PWD/root:/repo:ro" -v "$PWD/scripts:/s:ro" \
+            "$IMAGE" /s/smoke_test.sh /repo
+
+  upload:
+    needs: test
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: publish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
+        with:
+          name: staged-repo
+          path: root
+      - name: Upload to R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
+        run: scripts/upload.sh root

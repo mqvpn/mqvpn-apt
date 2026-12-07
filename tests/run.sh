@@ -119,6 +119,10 @@ refuses "secret key is not the published one" "signing key is not in" env KEYRIN
 [ ! -e "$DS/InRelease" ] || fail "signed with a key users do not have"
 ok "nothing is signed with an unpublished key"
 
+# --- upload.sh (no network: only that it refuses to run half-configured)
+refuses "upload without credentials" "R2_BUCKET" env -u R2_BUCKET "$S/upload.sh" "$R"
+refuses "upload of a tree without an index" "no InRelease" env R2_ACCOUNT_ID=x R2_ACCESS_KEY_ID=x R2_SECRET_ACCESS_KEY=x R2_BUCKET=x "$S/upload.sh" "$T/empty"
+
 # --- smoke_test.sh (needs docker; installs from the staged tree like a user would)
 if ! docker info >/dev/null 2>&1; then
   echo "SKIPPED install tests: docker is not available"
