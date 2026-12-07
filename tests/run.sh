@@ -59,3 +59,17 @@ refuses "directory without debs" "no debs" "$S/check_debs.sh" mqvpn v1.2.3 "$T/n
 refuses "pre-release tag" "pre-release" "$S/fetch_release.sh" mqvpn v1.2.3-rc1 "$T/f1"
 refuses "tag without v" "not a release tag" "$S/fetch_release.sh" mqvpn 1.2.3 "$T/f2"
 refuses "fetch for an unknown product" "unknown product: xquic" "$S/fetch_release.sh" xquic v1.2.3 "$T/f3"
+
+# --- add_to_pool.sh
+R="$T/root"; N="$T/new"; make_deb "$N" mqvpn 1.0.0 amd64
+passes "adds a new deb to the pool" "$S/add_to_pool.sh" "$N" "$R"
+[ -f "$R/pool/main/mqvpn_1.0.0_amd64.deb" ] || fail "deb is not in pool/main"
+touch -d '2020-01-01' "$R/pool/main/mqvpn_1.0.0_amd64.deb"
+passes "same deb again is a no-op" "$S/add_to_pool.sh" "$N" "$R"
+eq "pooled file was not rewritten" "$(date -r "$R/pool/main/mqvpn_1.0.0_amd64.deb" +%Y)" "2020"
+before="$(sha256sum <"$R/pool/main/mqvpn_1.0.0_amd64.deb")"
+N2="$T/new2"; make_deb "$N2" mqvpn 1.0.0 amd64 "libc6"; make_deb "$N2" mqvpn-dev 1.0.0 amd64
+refuses "published bytes never change" "refusing to replace mqvpn_1.0.0_amd64.deb" "$S/add_to_pool.sh" "$N2" "$R"
+eq "pooled file kept its bytes" "$(sha256sum <"$R/pool/main/mqvpn_1.0.0_amd64.deb")" "$before"
+[ ! -e "$R/pool/main/mqvpn-dev_1.0.0_amd64.deb" ] || fail "a refused run still copied a deb"
+ok "a refused run copies nothing"
