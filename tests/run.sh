@@ -42,3 +42,20 @@ eq "owner of mqvpn" "$(product_owner mqvpn)" "mp0rta"
 eq "packages of mqvpn" "$(product_packages mqvpn)" "mqvpn mqvpn-server mqvpn-dev"
 eq "packages of mqvpn-desktop" "$(product_packages mqvpn-desktop)" "mqvpn-desktop"
 refuses "unknown product" "unknown product: xquic" product_owner xquic
+
+# --- check_debs.sh
+D="$T/rel"; make_deb "$D" mqvpn 1.2.3 amd64
+passes "accepts a product's own package" "$S/check_debs.sh" mqvpn v1.2.3 "$D"
+refuses "another product's package name" "Package" "$S/check_debs.sh" mqvpn-desktop v1.2.3 "$D"
+refuses "version differs from the tag" "Version" "$S/check_debs.sh" mqvpn v1.2.4 "$D"
+D="$T/armhf"; make_deb "$D" mqvpn 1.2.3 armhf
+refuses "architecture outside amd64 arm64" "Architecture" "$S/check_debs.sh" mqvpn v1.2.3 "$D"
+D="$T/renamed"; make_deb "$D" mqvpn 1.2.3 amd64 "" x.deb
+refuses "file name differs from the control fields" "file name" "$S/check_debs.sh" mqvpn v1.2.3 "$D"
+mkdir "$T/none"
+refuses "directory without debs" "no debs" "$S/check_debs.sh" mqvpn v1.2.3 "$T/none"
+
+# --- fetch_release.sh argument handling (no network)
+refuses "pre-release tag" "pre-release" "$S/fetch_release.sh" mqvpn v1.2.3-rc1 "$T/f1"
+refuses "tag without v" "not a release tag" "$S/fetch_release.sh" mqvpn 1.2.3 "$T/f2"
+refuses "fetch for an unknown product" "unknown product: xquic" "$S/fetch_release.sh" xquic v1.2.3 "$T/f3"
