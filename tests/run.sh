@@ -118,3 +118,24 @@ rm -rf "$R/dists"
 refuses "secret key is not the published one" "signing key is not in" env KEYRING="$T/other.gpg" "$S/build_index.sh" "$R"
 [ ! -e "$DS/InRelease" ] || fail "signed with a key users do not have"
 ok "nothing is signed with an unpublished key"
+
+# --- smoke_test.sh (needs docker; installs from the staged tree like a user would)
+if ! docker info >/dev/null 2>&1; then
+  echo "SKIPPED install tests: docker is not available"
+  exit 0
+fi
+IMAGE="${SMOKE_IMAGE:-debian:12}"
+chmod 755 "$T"   # apt's sandbox user must be able to read the mounted tree
+smoke() { docker run --rm -v "$1:/repo:ro" -v "$S:/s:ro" "$IMAGE" /s/smoke_test.sh /repo; }
+"$S/build_index.sh" "$R" >/dev/null 2>&1
+passes "installs every package at its newest version" smoke "$R"
+grep -F "mqvpn 1.1.0 installed" "$T/out" >/dev/null || fail "did not install mqvpn 1.1.0"
+ok "newest mqvpn was chosen"
+
+B="$T/unsat"; N="$T/unsatnew"
+make_deb "$N" mqvpn 1.1.0 amd64; make_deb "$N" mqvpn-desktop 0.6.0 amd64 "mqvpn (>= 2.0.0)"
+"$S/add_to_pool.sh" "$N" "$B" >/dev/null; "$S/build_index.sh" "$B" >/dev/null 2>&1
+refuses "a Depends the repository cannot satisfy" "mqvpn-desktop" smoke "$B"
+
+gpg --homedir "$T/gpg-other" --batch --yes --clearsign -o "$R/dists/stable/InRelease" "$R/dists/stable/Release"
+refuses "an index signed by another key" "NO_PUBKEY" smoke "$R"
