@@ -14,11 +14,12 @@ repo="$1" tag="$2" out="$3"
 . "$(dirname "${BASH_SOURCE[0]}")/products.sh"
 owner="$(product_owner "$repo")"
 
-case "$tag" in
-  *-*) echo "$tag is a pre-release tag; pre-releases are not published to apt" >&2; exit 1 ;;
-  v[0-9]*) ;;
-  *) echo "$tag is not a release tag (expected vX.Y.Z)" >&2; exit 1 ;;
-esac
+# The tag goes into an API path and a git ref: accept nothing but vX.Y.Z.
+if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+- ]]; then
+  echo "$tag is a pre-release tag; pre-releases are not published to apt" >&2; exit 1
+elif [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "$tag is not a release tag (expected vX.Y.Z)" >&2; exit 1
+fi
 
 mkdir -p "$out"
 urls="$(gh api "repos/$owner/$repo/releases/tags/$tag" \

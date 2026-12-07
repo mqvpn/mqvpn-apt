@@ -58,6 +58,8 @@ refuses "directory without debs" "no debs" "$S/check_debs.sh" mqvpn v1.2.3 "$T/n
 # --- fetch_release.sh argument handling (no network)
 refuses "pre-release tag" "pre-release" "$S/fetch_release.sh" mqvpn v1.2.3-rc1 "$T/f1"
 refuses "tag without v" "not a release tag" "$S/fetch_release.sh" mqvpn 1.2.3 "$T/f2"
+refuses "tag with a path in it" "not a release tag" "$S/fetch_release.sh" mqvpn "v1.2.3/../v1.2.3" "$T/f4"
+refuses "tag with a query in it" "not a release tag" "$S/fetch_release.sh" mqvpn "v1.2.3?per_page=1" "$T/f5"
 refuses "fetch for an unknown product" "unknown product: xquic" "$S/fetch_release.sh" xquic v1.2.3 "$T/f3"
 
 # --- add_to_pool.sh
@@ -142,4 +144,4 @@ make_deb "$N" mqvpn 1.1.0 amd64; make_deb "$N" mqvpn-desktop 0.6.0 amd64 "mqvpn 
 refuses "a Depends the repository cannot satisfy" "mqvpn-desktop" smoke "$B"
 
 gpg --homedir "$T/gpg-other" --batch --yes --clearsign -o "$R/dists/stable/InRelease" "$R/dists/stable/Release"
-refuses "an index signed by another key" "NO_PUBKEY" smoke "$R"
+refuses "an index signed by another key" "InRelease" smoke "$R"

@@ -4,7 +4,9 @@ name: Publish
 
 # Run by hand after a product release. Run one at a time: GitHub keeps only
 # one waiting run per concurrency group and cancels an older waiting one.
-# A cancelled run is simply run again.
+# A cancelled or failed run is never re-run: start a new one. If the upload
+# job fails, start a new run at once; until it finishes, apt update can fail
+# for users.
 on:
   workflow_dispatch:
     inputs:
@@ -36,11 +38,6 @@ jobs:
     # The signing key and the R2 token live in this environment, which
     # admits only main: a workflow edited on another branch cannot reach them.
     environment: publish
-    env:
-      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_BUCKET: ${{ vars.R2_BUCKET }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
@@ -48,6 +45,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y apt-utils
 
       - name: Fetch the published pool
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ vars.R2_BUCKET }}
         run: scripts/upload.sh --fetch-pool root
 
       - name: Fetch, verify and add the release
@@ -74,7 +76,7 @@ jobs:
         with:
           name: staged-repo
           path: root/
-          retention-days: 7
+          retention-days: 1
 
   # No environment and no secrets here: this job only installs.
   test:
@@ -107,7 +109,9 @@ jobs:
 
   upload:
     needs: test
-    if: ${{ !inputs.dry_run }}
+    # First attempt only: a re-run would upload the index this run staged
+    # earlier and so drop whatever was published since. Start a new run.
+    if: ${{ !inputs.dry_run && github.run_attempt == 1 }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: publish
