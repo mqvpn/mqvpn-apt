@@ -38,7 +38,7 @@ make_deb() {
 # --- product table
 # shellcheck source=scripts/products.sh
 . "$S/products.sh"
-eq "owner of mqvpn" "$(product_owner mqvpn)" "mp0rta"
+eq "owner of mqvpn" "$(product_owner mqvpn)" "mqvpn"
 eq "packages of mqvpn" "$(product_packages mqvpn)" "mqvpn mqvpn-server mqvpn-dev"
 eq "packages of mqvpn-desktop" "$(product_packages mqvpn-desktop)" "mqvpn-desktop"
 refuses "unknown product" "unknown product: xquic" product_owner xquic

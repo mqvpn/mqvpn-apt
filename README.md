@@ -1,7 +1,7 @@
 # mqvpn apt repository
 
 This repository builds the apt repository at `https://apt.mqvpn.org`.
-It serves the Debian packages of [mqvpn](https://github.com/mp0rta/mqvpn)
+It serves the Debian packages of [mqvpn](https://github.com/mqvpn/mqvpn)
 (`mqvpn`, `mqvpn-server`, `mqvpn-dev`) and
 [mqvpn-desktop](https://github.com/mqvpn/mqvpn-desktop) for amd64 and arm64.
 
@@ -58,8 +58,11 @@ repository, that record is checked. You can repeat the check:
 
 ```sh
 apt download mqvpn
-gh attestation verify mqvpn_*.deb --repo mp0rta/mqvpn
+gh attestation verify mqvpn_*.deb --repo mqvpn/mqvpn
 ```
+
+mqvpn 0.23.0 and earlier were built before the repository moved to the
+`mqvpn` organization; check those with `--owner mp0rta` instead.
 
 ## For maintainers
 
@@ -89,6 +92,8 @@ every package in clean Debian and Ubuntu containers on both architectures,
 and only then uploads.
 
 - Pre-release tags (`v1.2.3-rc1`) are refused.
+- Tags built before the products moved to the `mqvpn` organization (mqvpn
+  v0.23.0 and earlier) are refused: their build record names the old owner.
 - Start one run, wait for it, then start the next. GitHub keeps only one
   waiting run and cancels an older one.
 - Never use "Re-run jobs" on a Publish run. A re-run does not upload;
