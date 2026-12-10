@@ -92,6 +92,8 @@ every package in clean Debian and Ubuntu containers on both architectures,
 and only then uploads.
 
 - Pre-release tags (`v1.2.3-rc1`) are refused.
+- Tags built before the products moved to the `mqvpn` organization (mqvpn
+  v0.23.0 and earlier) are refused: their build record names the old owner.
 - Start one run, wait for it, then start the next. GitHub keeps only one
   waiting run and cancels an older one.
 - Never use "Re-run jobs" on a Publish run. A re-run does not upload;
