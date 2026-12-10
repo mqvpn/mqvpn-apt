@@ -11,7 +11,7 @@ COMPONENT=main
 
 product_owner() {
   case "$1" in
-    mqvpn | mqvpn-desktop) echo mp0rta ;;
+    mqvpn | mqvpn-desktop) echo mqvpn ;;
     *) echo "unknown product: $1" >&2; return 1 ;;
   esac
 }
