@@ -3,7 +3,7 @@
 This repository builds the apt repository at `https://apt.mqvpn.org`.
 It serves the Debian packages of [mqvpn](https://github.com/mp0rta/mqvpn)
 (`mqvpn`, `mqvpn-server`, `mqvpn-dev`) and
-[mqvpn-desktop](https://github.com/mp0rta/mqvpn-desktop) for amd64 and arm64.
+[mqvpn-desktop](https://github.com/mqvpn/mqvpn-desktop) for amd64 and arm64.
 
 The packages themselves are built and released in those two repositories.
 Nothing is built here.
