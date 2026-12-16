@@ -42,6 +42,9 @@ eq "owner of mqvpn" "$(product_owner mqvpn)" "mqvpn"
 eq "packages of mqvpn" "$(product_packages mqvpn)" "mqvpn mqvpn-server mqvpn-dev"
 eq "packages of mqvpn-desktop" "$(product_packages mqvpn-desktop)" "mqvpn-desktop"
 refuses "unknown product" "unknown product: xquic" product_owner xquic
+eq "release workflow of mqvpn" "$(product_workflow mqvpn)" "release.yml"
+eq "release workflow of mqvpn-desktop" "$(product_workflow mqvpn-desktop)" "build.yml"
+refuses "release workflow of an unknown product" "unknown product: xquic" product_workflow xquic
 
 # --- check_debs.sh
 D="$T/rel"; make_deb "$D" mqvpn 1.2.3 amd64
@@ -61,6 +64,38 @@ refuses "tag without v" "not a release tag" "$S/fetch_release.sh" mqvpn 1.2.3 "$
 refuses "tag with a path in it" "not a release tag" "$S/fetch_release.sh" mqvpn "v1.2.3/../v1.2.3" "$T/f4"
 refuses "tag with a query in it" "not a release tag" "$S/fetch_release.sh" mqvpn "v1.2.3?per_page=1" "$T/f5"
 refuses "fetch for an unknown product" "unknown product: xquic" "$S/fetch_release.sh" xquic v1.2.3 "$T/f3"
+
+# --- fetch_release.sh: what it asks GitHub to verify (stand-ins for gh and curl; no network)
+F="$T/fake"; mkdir "$F"
+cat >"$F/gh" <<'EOF'
+#!/bin/sh
+# "api" lists one deb; "attestation verify" records its arguments and
+# fails when FAKE_VERIFY_FAILS is set.
+case "$1" in
+  api) echo "https://example.invalid/dl/$FAKE_DEB" ;;
+  attestation) echo "$*" >>"$FAKE_LOG"; [ -z "${FAKE_VERIFY_FAILS:-}" ] ;;
+esac
+EOF
+cat >"$F/curl" <<'EOF'
+#!/bin/sh
+# called as: curl -fsSL -o <file> <url>
+: >"$3"
+EOF
+chmod +x "$F/gh" "$F/curl"
+fetch() { FAKE_LOG="$T/gh.log" PATH="$F:$PATH" "$S/fetch_release.sh" "$@"; }
+verify_args() { sed -n 's/^attestation verify [^ ]* //p' "$T/gh.log"; }
+
+: >"$T/gh.log"; FAKE_DEB=mqvpn_1.2.3_amd64.deb fetch mqvpn v1.2.3 "$T/v1" >/dev/null
+eq "mqvpn must come from its release.yml at the tag" "$(verify_args)" \
+  "--repo mqvpn/mqvpn --signer-workflow mqvpn/mqvpn/.github/workflows/release.yml --source-ref refs/tags/v1.2.3"
+: >"$T/gh.log"; FAKE_DEB=mqvpn-desktop_1.2.3_amd64.deb fetch mqvpn-desktop v1.2.3 "$T/v2" >/dev/null
+eq "mqvpn-desktop must come from its build.yml at the tag" "$(verify_args)" \
+  "--repo mqvpn/mqvpn-desktop --signer-workflow mqvpn/mqvpn-desktop/.github/workflows/build.yml --source-ref refs/tags/v1.2.3"
+if FAKE_VERIFY_FAILS=1 FAKE_DEB=mqvpn_1.2.3_amd64.deb fetch mqvpn v1.2.3 "$T/v3" >"$T/out" 2>&1; then
+  fail "a deb without a valid build record: succeeded"
+fi
+if grep -F "verified" "$T/out" >/dev/null; then fail "a deb without a valid build record was reported as verified"; fi
+ok "a deb without a valid build record is refused"
 
 # --- add_to_pool.sh
 R="$T/root"; N="$T/new"; make_deb "$N" mqvpn 1.0.0 amd64

@@ -13,6 +13,7 @@ repo="$1" tag="$2" out="$3"
 # shellcheck source=scripts/products.sh
 . "$(dirname "${BASH_SOURCE[0]}")/products.sh"
 owner="$(product_owner "$repo")"
+workflow="$(product_workflow "$repo")"
 
 # The tag goes into an API path and a git ref: accept nothing but vX.Y.Z.
 if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+- ]]; then
@@ -31,7 +32,7 @@ while IFS= read -r url; do
   curl -fsSL -o "$deb" "$url"
   # --source-ref tells vX.Y.Z from vX.Y.Z-rc1: both build a deb versioned X.Y.Z.
   gh attestation verify "$deb" --repo "$owner/$repo" \
-    --signer-workflow "$owner/$repo/.github/workflows/release.yml" \
+    --signer-workflow "$owner/$repo/.github/workflows/$workflow" \
     --source-ref "refs/tags/$tag" >/dev/null
   echo "verified $(basename "$deb")"
 done <<<"$urls"
