@@ -66,69 +66,15 @@ gh attestation verify mqvpn_*.deb --repo mqvpn/mqvpn
 mqvpn 0.23.0 and earlier were built before the repository moved to the
 `mqvpn` organization; check those with `--owner mp0rta` instead.
 
-## For maintainers
+## How packages get here
 
-### Releasing mqvpn
+A package enters this repository only after three checks: its build record
+names the product's release workflow and the release tag, it installs in
+clean Debian and Ubuntu containers, and its name does not belong to a file
+already published. A published file is never replaced; a fix is a new
+version.
 
-1. Tag, release workflow and release notes as before.
-2. For a stable tag: here, Actions → Publish → Run workflow with
-   `repo = mqvpn` and the tag. This step sits beside the AUR and Homebrew
-   updates.
-
-### Releasing mqvpn-desktop
-
-1. Set the version in `package.json`, `src-tauri/Cargo.toml` and
-   `src-tauri/tauri.conf.json`, merge, and tag `vX.Y.Z`.
-2. Edit the release notes.
-3. Here: Actions → Publish → Run workflow with `repo = mqvpn-desktop` and
-   the tag.
-
-mqvpn-desktop carries its own copy of the mqvpn program and does not need
-the `mqvpn` package, so the two can be published in any order.
-
-### What Publish does
-
-It downloads the release's packages, checks that the product's release
-workflow built them from that tag, adds them, signs the index, installs
-every package in clean Debian and Ubuntu containers on both architectures,
-and only then uploads.
-
-- Pre-release tags (`v1.2.3-rc1`) are refused.
-- Tags built before the products moved to the `mqvpn` organization (mqvpn
-  v0.23.0 and earlier) are refused: their build record names the old owner.
-- mqvpn-desktop v0.2.1 and earlier are refused: they have no build record.
-- Start one run, wait for it, then start the next. GitHub keeps only one
-  waiting run and cancels an older one.
-- Never use "Re-run jobs" on a Publish run. A re-run does not upload;
-  start a new run with the same inputs instead.
-- If the upload job fails, start a new run at once. Until it finishes,
-  `apt update` can fail for users.
-- `dry_run` does everything except the upload.
-
-### Withdrawing a version
-
-Delete its files under `pool/main/` in the R2 bucket, then run Publish with
-an empty tag. The index is rebuilt from what is left. Users who already
-installed that version keep it.
-
-A published file is never replaced: Publish refuses a package with the name
-of a published one and different contents. Release a new version instead.
-
-### Layout
-
-| Path | Purpose |
-|---|---|
-| `scripts/products.sh` | which repository may publish which package |
-| `scripts/fetch_release.sh` | download a release, verify where it was built |
-| `scripts/check_debs.sh` | package name, version, architecture |
-| `scripts/add_to_pool.sh` | add to the pool, never replace |
-| `scripts/build_index.sh` | build and sign the index |
-| `scripts/smoke_test.sh` | install everything in a container |
-| `scripts/upload.sh` | copy to and from R2 |
-| `tests/run.sh` | tests for the above with fake packages and a throwaway key |
-
-The signing key and the R2 token are secrets of the `publish` environment,
-which only runs from `main`.
+Pre-release versions are not published here.
 
 ## License
 
